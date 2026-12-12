@@ -146,28 +146,45 @@ export class ValidationError extends Error {
 
 export const PACKAGE_MANIFEST_FILENAME = 'package.json'
 
-export function getPackageConfig(ppath: string): PackageDescription<ValidPackageJSON> | undefined {
+type PackageConfig = PackageDescription<ValidPackageJSON>
+
+// Missing or invalid candidates (undefined) allow the search to continue.
+// Unreadable or malformed manifests (null) stop the search.
+export type PackageConfigCache = Map<string, PackageConfig | undefined | null>
+
+function readPackageConfig(path: string, isSubDirOfNodeModules: boolean): PackageConfig | undefined | null {
+  if (!existsSync(path)) {
+    return undefined
+  }
+  try {
+    /* eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expected */
+    const contentOfPackageJson: NonNullable<any> = loadJsonFile(path) ?? {}
+    if (!isSubDirOfNodeModules || isValidPackageJSON(contentOfPackageJson)) {
+      return {
+        path,
+        /* eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expected */
+        packageJson: contentOfPackageJson
+      }
+    }
+  } catch {
+    return null
+  }
+  return undefined
+}
+
+export function getPackageConfig(ppath: string, cache: PackageConfigCache = new Map()): PackageConfig | undefined {
   if (!existsSync(ppath)) {
     return undefined
   }
   const isSubDirOfNodeModules = isSubDirectoryOfNodeModulesFolder(ppath)
   while (isAbsolute(ppath)) {
     const pathToPackageJson = join(ppath, PACKAGE_MANIFEST_FILENAME)
-    if (existsSync(pathToPackageJson)) {
-      try {
-        /* eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expected */
-        const contentOfPackageJson: NonNullable<any> = loadJsonFile(pathToPackageJson) ?? {}
-        // only look for valid candidate if we are in a node_modules subdirectory
-        if (!isSubDirOfNodeModules || isValidPackageJSON(contentOfPackageJson)) {
-          return {
-            path: pathToPackageJson,
-            /* eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- expected */
-            packageJson: contentOfPackageJson
-          }
-        }
-      } catch {
-        return undefined
-      }
+    if (!cache.has(pathToPackageJson)) {
+      cache.set(pathToPackageJson, readPackageConfig(pathToPackageJson, isSubDirOfNodeModules))
+    }
+    const candidate = cache.get(pathToPackageJson)
+    if (candidate !== undefined) {
+      return candidate ?? undefined
     }
 
     const nextPath = dirname(ppath)
