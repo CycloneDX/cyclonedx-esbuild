@@ -35,7 +35,7 @@ import {
 import type * as esbuild from "esbuild"
 import type normalizePackageData from "normalize-package-data"
 
-import type { PackageDescription } from "./_helpers";
+import type { PackageConfigCache, PackageDescription } from "./_helpers";
 import {
   getPackageConfig,
   mkPosixPathLike,
@@ -133,7 +133,8 @@ export class BomBuilder {
     const virtualComponents = new Map<string, VirtualComponent>
     const moduleComponents = new Map<string, Component>
 
-    const mainPkg = getPackageConfig(rootDir)
+    const packageConfigs: PackageConfigCache = new Map()
+    const mainPkg = getPackageConfig(rootDir, packageConfigs)
     let mainComponent: Component | undefined = undefined
     if (mainPkg !== undefined) {
       try {
@@ -164,7 +165,7 @@ export class BomBuilder {
     for (const [modulePath, moduleRequired] of modulePathsRequired) {
       /* eslint-disable-next-line @typescript-eslint/init-declarations -- ack */
       let component: Component | undefined
-      const pkg = getPackageConfig(resolve(rootDir, modulePath))
+      const pkg = getPackageConfig(resolve(rootDir, modulePath), packageConfigs)
       if (pkg === undefined) {
         component = virtualComponents.get(modulePath)
         if (component === undefined) {
